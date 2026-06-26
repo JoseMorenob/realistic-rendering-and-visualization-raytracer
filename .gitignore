@@ -1,0 +1,16 @@
+.vs/
+x64/
+Debug/
+Release/
+*.user
+*.suo
+*.opensdf
+*.sdf
+*.pdb
+*.ilk
+*.obj
+*.ipch
+*.tlog
+*.lastbuildstate
+*.log
+out*.ppm
