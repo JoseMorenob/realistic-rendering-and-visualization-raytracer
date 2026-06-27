@@ -1,183 +1,224 @@
-# Rendering y Visualizacion Realista
+# Realistic Rendering and Visualization Raytracer
 
-Proyecto base de practicas para la asignatura de Rendering y Visualizacion Realista, construido sobre la plantilla `APIS_2024-VK-RTSDL`.
+Ray tracing coursework for the Realistic Rendering and Visualization class, built on top of the `APIS_2024-VK-RTSDL` template.
 
-Este repositorio recoge el trabajo sobre el trazador de rayos de la asignatura, con especial foco en la implementacion de:
+This repository documents the implementation of a teaching-oriented ray tracer with:
 
-- ray casting basico
-- iluminacion local
-- sombras
-- reflexion
-- refraccion
-- iluminacion global mediante photon mapping
+- local illumination
+- hard shadows
+- recursive reflections
+- recursive refractions
+- photon mapping and caustics
 
-## Vision General
+## Overview
 
-El motor ya proporciona la mayor parte de la infraestructura:
-
-- carga de escenas y materiales
-- transformaciones de camara y objetos
-- deteccion de colisiones rayo-triangulo
-- acceso al color del material o textura en el punto de impacto
-- render por SDL para el modo Ray Tracing
-
-El trabajo principal del alumno se concentra en el archivo:
+The project combines a provided rendering framework with student-side ray tracing logic.  
+Most of the custom work lives in:
 
 - [RayTracerImplementar.cpp](./RayTracerImplementar.cpp)
 
-Ese archivo es el corazon de las practicas. Ahi se implementan las decisiones de iluminacion, rebotes, sombras y propagacion de fotones.
+That file contains the core shading and light transport logic used throughout the coursework:
 
-## Que Hace Cada Parte
+- base color evaluation
+- Lambert-style direct lighting
+- shadow visibility checks
+- recursive reflection
+- recursive refraction
+- photon tracing and photon gathering
 
-### 1. Color base del punto de colision
+## Gallery
 
-La funcion `computeColorLight(...)` recibe el punto donde un rayo ha impactado contra una superficie.
+### Current Project Render Snapshot
 
-En esa colision, el motor ya ha calculado:
+![Current render](./docs/images/current-pr2a.png)
 
-- posicion del punto
-- normal
-- coordenadas de textura
-- color final del punto
+This screenshot shows the current state of the ray tracing pipeline in the repository.
 
-Por eso el color base del objeto se obtiene de forma directa con:
+## How It Works
 
-```cpp
-finalColor = coll.point.color;
-```
+### 1. Ray Casting
 
-Ese color puede venir:
+For every visible pixel, the renderer emits a primary ray from the camera into the scene.
 
-- de una textura
-- del color plano del material
+If the ray hits geometry, the engine retrieves:
 
-### 2. Iluminacion local
+- hit position
+- surface normal
+- texture coordinates
+- material pointer
+- interpolated point color
 
-La funcion `computeLambertLight(...)` calcula la contribucion de la luz sobre el punto de impacto usando el modelo pedido en clase:
+The main trace entry point is:
 
-- componente ambiente
-- componente difusa
-- componente especular
+- `SDLRayTrace::traceRay(...)`
 
-Conceptualmente:
+### 2. Base Color
 
-- `ambient`: asegura una iluminacion minima
-- `diffuse`: depende del angulo entre la normal y la luz
-- `specular`: depende del angulo entre el visor y la direccion reflejada
+The first shading step is obtaining the surface color at the collision point.
 
-### 3. Mezcla entre color y luz
-
-Una vez calculada la luz, se aplica al color base del objeto:
+In this framework, that is already prepared by the collision system and exposed through:
 
 ```cpp
-finalColor *= computeLambertLight(...);
+coll.point.color
 ```
 
-Esto es importante porque:
+This means the base color can come from:
 
-- el objeto aporta su color propio
-- la luz decide cuanto de ese color se ve
+- a texture lookup
+- a flat material color
 
-### 4. Sombras
+### 3. Direct Illumination
 
-La practica usa el metodo `isVisible(...)` para comprobar si un punto puede "ver" a la luz.
+Direct lighting is evaluated in:
 
-Si hay un objeto entre el punto y la fuente:
+- `SDLRayTrace::computeLambertLight(...)`
 
-- el punto queda en sombra
+This stage computes:
 
-Si no hay obstaculos:
+- ambient term
+- diffuse term
+- specular term
 
-- el punto se ilumina
+The implementation follows the classroom model described in the practice sheets:
 
-### 5. Reflexion y refraccion
+- diffuse contribution based on the angle between normal and light direction
+- specular contribution based on the view direction and reflected light vector
 
-En las practicas avanzadas se lanzan nuevos rayos a partir del punto de colision:
+### 4. Shadows
 
-- reflejados si el material es reflectante
-- refractados si el material es transparente
+Shadow testing is performed through:
 
-Eso convierte el trazador en un sistema recursivo con rebotes controlados por `bounces`.
+- `SDLRayTrace::isVisible(...)`
 
-### 6. Photon Mapping
+The idea is simple:
 
-Para iluminacion global, el motor permite emitir fotones desde las luces y almacenarlos en mapas espaciales:
+- if the hit point can see the light, it remains illuminated
+- if another object blocks the path, the point is shadowed
 
+This is the basis for the hard-shadow stage of Practice 1.
+
+### 5. Reflection
+
+Reflective materials spawn a secondary ray using:
+
+```cpp
+glm::reflect(...)
+```
+
+That new ray is recursively traced through the scene, and its returned radiance is blended with the current surface color.
+
+This is implemented inside:
+
+- `SDLRayTrace::computeColorLight(...)`
+
+### 6. Refraction
+
+Transparent materials spawn a refracted ray using:
+
+```cpp
+glm::refract(...)
+```
+
+The implementation distinguishes between:
+
+- entering the object
+- leaving the object
+
+using the `inside` flag stored in the ray structure.
+
+This is essential for glass-like materials such as Suzanne in Practice 2A.
+
+### 7. Photon Mapping
+
+For global illumination, the renderer emits photons from the light source, stores them in spatial grids, and later gathers nearby photons around visible hit points.
+
+The relevant structures and methods are:
+
+- `tracePhoton(...)`
 - `photonMap`
 - `causticMap`
+- `CellGrid`
 
-Luego, al sombrear un punto, se buscan los fotones cercanos para estimar la radiancia indirecta.
+This stage is used for Practice 2B and enables:
 
-## Archivos Importantes
+- indirect light
+- color bleeding
+- caustics
 
-### Codigo principal del alumno
+## Repository Structure
 
-- [RayTracerImplementar.cpp](./RayTracerImplementar.cpp): implementacion de color, iluminacion, sombras, reflexion, refraccion y fotones
+### Main coursework files
 
-### Configuracion de escenas
+- [RayTracerImplementar.cpp](./RayTracerImplementar.cpp): student-side implementation of shading and light transport
+- [APIS3D_2024.cpp](./APIS3D_2024.cpp): application entry point
+- [demos.cpp](./demos.cpp): scene presets and render setup
+- [demos.h](./demos.h): demo declarations
 
-- [APIS3D_2024.cpp](./APIS3D_2024.cpp): punto de entrada del programa
-- [demos.cpp](./demos.cpp): escenas de prueba y configuracion del render
-- [demos.h](./demos.h): declaraciones de demos
+### Framework internals
 
-### Motor y utilidades
+- [mapi/SDLRayTraceRender.cpp](./mapi/SDLRayTraceRender.cpp): main SDL ray tracing renderer
+- [mapi/SDLRayTraceRender.h](./mapi/SDLRayTraceRender.h): renderer interface
+- [mapi/AABB.cpp](./mapi/AABB.cpp): acceleration structure traversal and ray-triangle intersections
+- [mapi/System.cpp](./mapi/System.cpp): global scene queries and collision collection
+- [mapi/Material.h](./mapi/Material.h): material parameters
+- [mapi/Light.h](./mapi/Light.h): light definition
 
-- [mapi/SDLRayTraceRender.h](./mapi/SDLRayTraceRender.h): interfaz del render por ray tracing
-- [mapi/SDLRayTraceRender.cpp](./mapi/SDLRayTraceRender.cpp): pipeline del render, trazado base y visibilidad
-- [mapi/AABB.cpp](./mapi/AABB.cpp): colisiones y recuperacion del color y normal del punto
-- [mapi/Material.h](./mapi/Material.h): propiedades del material
-- [mapi/Light.h](./mapi/Light.h): definicion de luces
+### Scene data
 
-### Datos de escena
+- [data/](./data): meshes, materials, textures, shaders, and test scenes
 
-- [data/](./data): materiales, mallas, shaders y escenas de prueba
+## Scenes
 
-## Estado Actual del Proyecto
+The repository includes several demo scenes used throughout the coursework:
 
-El repositorio queda preparado para depurar la iluminacion local sobre Suzanne en una escena simplificada:
+- `skybox1RT()` for direct lighting, reflection, and refraction
+- `cornellBox1()` for photon mapping with metal and glass spheres
+- `cornellBox2()` for glass teapot global illumination tests
+- `cornellBox3()` for glass bunny global illumination tests
 
-- solo el mono en pantalla
-- reflexion desactivada
-- refraccion desactivada
-- material ajustado para recibir luz durante la fase de pruebas
-
-Esto permite validar la practica 1 de forma aislada antes de continuar con sombras, reflexion y refraccion.
-
-## Como Ejecutarlo
-
-### Visual Studio
-
-1. Abrir `M_API3D.sln`
-2. Seleccionar la configuracion deseada
-3. Ejecutar el proyecto principal
-
-### Punto de entrada
-
-La demo activa se selecciona en:
+The active scene is selected in:
 
 - [APIS3D_2024.cpp](./APIS3D_2024.cpp)
 
-Actualmente se usa `skybox1RT()` como escena de pruebas de ray tracing.
+## Build and Run
 
-## Estructura Recomendada de Trabajo
+### Visual Studio
 
-Orden recomendado para implementar y validar:
+1. Open [M_API3D.sln](./M_API3D.sln)
+2. Select the desired configuration
+3. Build and run the project
 
-1. color base
-2. iluminacion local
-3. sombras
-4. reflexion
-5. refraccion
-6. iluminacion global
+### Notes
 
-Este orden reduce errores y facilita comprobar cada avance visualmente.
+- The project relies on the original coursework template and bundled dependencies.
+- The repository ignores local build output, temporary images, and IDE-specific artifacts.
 
-## Notas
+## Recommended Development Order
 
-- El proyecto incluye librerias externas necesarias para compilar en la plantilla original.
-- Los directorios de build y archivos temporales deben quedar fuera del control de versiones.
-- El comportamiento de algunos materiales, como Suzanne de cristal, puede cambiar segun la fase de la practica para facilitar pruebas aisladas.
+The cleanest way to progress through the coursework is:
 
-## Autor
+1. base color
+2. direct illumination
+3. hard shadows
+4. reflection
+5. refraction
+6. photon mapping
 
-Trabajo academico para la asignatura de Rendering y Visualizacion Realista.
+This order keeps the debugging surface small and makes visual validation much easier.
+
+## Technical Highlights
+
+- Recursive ray tracing with bounce limits
+- Material-driven reflection and refraction
+- Shadow visibility testing through ray queries
+- Photon gathering for global illumination
+- Scene-based validation with controlled demo setups
+
+## Purpose
+
+This repository is both:
+
+- a coursework submission
+- a development log of the ray tracing pipeline implemented during the class
+
+It is designed to make the project easier to read, explain, extend, and compare against the expected reference renders.
